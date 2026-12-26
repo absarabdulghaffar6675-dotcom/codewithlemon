@@ -69,7 +69,7 @@ const SITE_CONFIG = {
   },
 
   media: {
-    videoSrc: '/pos-demo-voiceover.mp4',
+    youtubeUrl: 'https://youtu.be/Xvw8gfIPwAM?si=6CyGj9Ncq4GFJzH9',
     posterSrc: '/video-thumbnail.jpg',
     videoTitle: 'CodeWithLemon Restaurant POS — Demo & Setup',
   },
@@ -184,6 +184,40 @@ function buildWhatsAppUrl(rawNumber: string, message: string): string | null {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
+function getYouTubeVideoId(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed || trimmed.startsWith('[')) return null;
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.replace(/^www\./, '').toLowerCase();
+
+    if (host === 'youtu.be') {
+      const id = url.pathname.split('/').filter(Boolean)[0];
+      return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+
+    if (host.includes('youtube.com')) {
+      const vParam = url.searchParams.get('v');
+      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
+
+      const segments = url.pathname.split('/').filter(Boolean);
+      const markerIdx = segments.findIndex((s) =>
+        ['embed', 'shorts', 'live'].includes(s)
+      );
+      if (markerIdx !== -1 && segments[markerIdx + 1]) {
+        const candidate = segments[markerIdx + 1];
+        return /^[a-zA-Z0-9_-]{11}$/.test(candidate) ? candidate : null;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
 /* ============================================================================
  *  MAIN APP
  * ============================================================================ */
@@ -196,7 +230,8 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const buyBoxRef = useRef<HTMLDivElement>(null);
-  const inlineVideoRef = useRef<HTMLVideoElement>(null);
+
+  const youtubeId = getYouTubeVideoId(SITE_CONFIG.media.youtubeUrl);
 
   const pakistanWhatsAppUrl = buildWhatsAppUrl(
     SITE_CONFIG.support.whatsappNumber,
@@ -252,86 +287,76 @@ export default function App() {
   }
 
   function handlePlayInline() {
-    setVideoPlaying(true);
-    const el = inlineVideoRef.current;
-    if (el) {
-      el.muted = false;
-      el.volume = 1;
-      el.play().catch(() => {
-        // Fallback: native controls remain visible if browser blocks playback
-      });
+    if (youtubeId) {
+      setVideoPlaying(true);
+    } else {
+      setNotice('Check SITE_CONFIG.media.youtubeUrl in src/App.tsx — link looks invalid.');
     }
   }
 
   function handleOpenLightbox() {
-    inlineVideoRef.current?.pause();
+    setVideoPlaying(false);
     setLightboxOpen(true);
   }
 
+  function renderYouTubeEmbed(autoplay: boolean) {
+    if (!youtubeId) return null;
+    return (
+      <iframe
+        src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&modestbranding=1&autoplay=${
+          autoplay ? 1 : 0
+        }`}
+        title={SITE_CONFIG.media.videoTitle}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowFullScreen
+        className="h-full w-full border-0 bg-black"
+      />
+    );
+  }
+
   function renderInlinePlayer() {
+    if (videoPlaying && youtubeId) {
+      return (
+        <div className="relative h-full w-full overflow-hidden rounded-xl bg-black">
+          {renderYouTubeEmbed(true)}
+        </div>
+      );
+    }
+
     return (
       <div className="relative h-full w-full overflow-hidden rounded-xl bg-[#130F24]">
-        <video
-          ref={inlineVideoRef}
-          src={SITE_CONFIG.media.videoSrc}
-          poster={SITE_CONFIG.media.posterSrc}
-          controls={videoPlaying}
-          playsInline
-          preload="metadata"
-          onEnded={() => setVideoPlaying(false)}
-          aria-label={SITE_CONFIG.media.videoTitle}
-          className="h-full w-full bg-black object-contain"
-        />
-
-        {!videoPlaying && (
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={handlePlayInline}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                handlePlayInline();
-              }
-            }}
-            aria-label={`Play ${SITE_CONFIG.media.videoTitle} with sound`}
-            className="group absolute inset-0 z-10 cursor-pointer overflow-hidden select-none focus:outline-none focus-visible:ring-4 focus-visible:ring-[#6D4AFF]/55"
-          >
-            <img
-              src={SITE_CONFIG.media.posterSrc}
-              alt={SITE_CONFIG.media.videoTitle}
-              draggable={false}
-              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-            />
-            <div className="pointer-events-none absolute inset-0 bg-black/10 transition-colors duration-300 group-hover:bg-black/22" />
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="play-pulse flex h-15 w-15 items-center justify-center rounded-full bg-white text-[#6D4AFF] transition-transform duration-200 group-hover:scale-110 sm:h-18 sm:w-18">
-                <Play className="ml-1 h-6.5 w-6.5 fill-[#6D4AFF] sm:h-7.5 sm:w-7.5" />
-              </div>
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handlePlayInline}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handlePlayInline();
+            }
+          }}
+          aria-label={`Play ${SITE_CONFIG.media.videoTitle}`}
+          className="group relative h-full w-full cursor-pointer overflow-hidden select-none focus:outline-none focus-visible:ring-4 focus-visible:ring-[#6D4AFF]/55"
+        >
+          <img
+            src={SITE_CONFIG.media.posterSrc}
+            alt={SITE_CONFIG.media.videoTitle}
+            draggable={false}
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-black/10 transition-colors duration-300 group-hover:bg-black/22" />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div className="play-pulse flex h-15 w-15 items-center justify-center rounded-full bg-white text-[#6D4AFF] transition-transform duration-200 group-hover:scale-110 sm:h-18 sm:w-18">
+              <Play className="ml-1 h-6.5 w-6.5 fill-[#6D4AFF] sm:h-7.5 sm:w-7.5" />
             </div>
           </div>
-        )}
+        </div>
       </div>
     );
   }
 
   function renderModalPlayer() {
-    return (
-      <video
-        src={SITE_CONFIG.media.videoSrc}
-        poster={SITE_CONFIG.media.posterSrc}
-        controls
-        autoPlay
-        playsInline
-        preload="auto"
-        onLoadedMetadata={(e) => {
-          e.currentTarget.muted = false;
-          e.currentTarget.volume = 1;
-        }}
-        aria-label={SITE_CONFIG.media.videoTitle}
-        className="h-full w-full rounded-xl bg-black object-contain"
-      />
-    );
+    return renderYouTubeEmbed(true);
   }
 
   return (
